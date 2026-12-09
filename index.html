@@ -3965,18 +3965,26 @@ const CoachDashboard = ({user,onSignOut}) => {
   const refreshTick=useRefreshTick();
   useEffect(()=>{loadData();},[refreshTick]);
 
+  // The athlete's login is created on a second, separate Firebase connection ("secondary"), because
+  // creating a user signs that connection in as the new user. The coach's own connection stays signed in,
+  // and the profile is written by the coach. The secondary connection keeps no saved session.
   const addAthlete=async(f)=>{
+    const sec = firebase.apps.find(a=>a.name==="secondary") || firebase.initializeApp(firebaseConfig,"secondary");
+    const secAuth = sec.auth();
+    let uid = null;
     try{
-      const cred = await _auth.createUserWithEmailAndPassword(f.email, f.password);
-      const uid = cred.user.uid;
+      await secAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      const cred = await secAuth.createUserWithEmailAndPassword(f.email, f.password);
+      uid = cred.user.uid;
+      await secAuth.signOut();
       const data={name:f.name,sex:f.sex||"female",age:f.age||"",pb5k:f.pb5k||"",pb10k:f.pb10k||"",pbHalf:f.pbHalf||"",pbMarathon:f.pbMarathon||"",events:f.events||"",notes:f.notes||"",groupId:f.groupId||"",role:"athlete"};
       await dbSet(`athletes/${uid}`,data);
-      setAthletes(prev=>[...prev,{id:uid,...data}]);
       setAddingAthlete(false);
       showToast("Athlete added & account created");
-      // sign coach back in — Firebase auto-signs in new user, so reload
-      window.location.reload();
-    }catch(e){showToast("Error: "+e.message,false);}
+      loadData();
+    }catch(e){
+      showToast(uid ? "Login created, but saving the profile failed: "+e.message : "Error: "+e.message, false);
+    }
   };
 
   const updateAthlete=async(updated)=>{
