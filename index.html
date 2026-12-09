@@ -1583,13 +1583,31 @@ const TapScale = ({label,value,onChange,max=5,colors,leftLabel,rightLabel,missin
   );
 };
 
-const WellbeingFields = ({sleep,setSleep,stress,setStress,showMissing}) =>
+// Optional morning readings, saved on the day's report as restHr (bpm) and hrv (ms)
+const HrvFields = ({restHr,setRestHr,hrv,setHrv}) =>
+  h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",marginTop:12}},
+    h("div",{style:{width:150}},h("label",{className:"lbl"},"❤️ Resting HR (bpm)"),
+      h("input",{type:"number",inputMode:"numeric",value:restHr,onChange:e=>setRestHr(e.target.value),placeholder:"optional",className:"mono"})),
+    h("div",{style:{width:150}},h("label",{className:"lbl"},"📈 HRV (ms)"),
+      h("input",{type:"number",inputMode:"numeric",value:hrv,onChange:e=>setHrv(e.target.value),placeholder:"optional",className:"mono"}))
+  );
+
+// "❤️ 52 bpm · 📈 68 ms" for a day's report, or "" when neither was entered
+const hrvText = r => [r?.restHr&&"❤️ "+r.restHr+" bpm", r?.hrv&&"📈 "+r.hrv+" ms"].filter(Boolean).join(" · ");
+// Average of a daily reading over a week's reports (null if none)
+const weekAvgOf = (reports, key) => {
+  const v = DAYS.map(d=>parseFloat(reports?.[d]?.[key])).filter(x=>x>0);
+  return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+};
+
+const WellbeingFields = ({sleep,setSleep,stress,setStress,showMissing,restHr,setRestHr,hrv,setHrv}) =>
   h("div",{style:{background:"var(--surface-alt)",borderRadius:8,padding:"14px 16px",marginBottom:12,border:"0.5px solid var(--border)"}},
     h("div",{style:{fontSize:12,fontWeight:700,color:"var(--text-muted2)",marginBottom:12,textTransform:"uppercase",letterSpacing:"0.06em"}},"How are you feeling today?"),
     h("div",{style:{display:"flex",gap:16,flexWrap:"wrap"}},
       h(TapScale,{label:"😴 Sleep quality",value:sleep,onChange:setSleep,colors:SCALE5_UP,leftLabel:"Poor",rightLabel:"Excellent",missing:showMissing&&!sleep}),
       h(TapScale,{label:(stress?stressEmoji(stress):"🧠")+" Stress level",value:stress,onChange:setStress,colors:SCALE5_DOWN,leftLabel:"Relaxed",rightLabel:"Stressed",missing:showMissing&&!stress})
-    )
+    ),
+    h(HrvFields,{restHr,setRestHr,hrv,setHrv})
   );
 
 // ── Unplanned workouts ───────────────────────────────────────────────────────
@@ -1667,15 +1685,17 @@ const ExtraWorkoutRow = ({day, x, comments, athleteName, onEdit}) => {
 const RestDayForm = ({day,existingReport,onSave,onCancel}) => {
   const [sleep,setSleep]=useState(existingReport?.sleep||"");
   const [stress,setStress]=useState(existingReport?.stress||"");
+  const [restHr,setRestHr]=useState(existingReport?.restHr||"");
+  const [hrv,setHrv]=useState(existingReport?.hrv||"");
   const [tried,setTried]=useState(false);
   const ok = sleep&&stress;
   return h("div",null,
     h("div",{style:{marginBottom:14,fontSize:13,color:"var(--text-muted)"}},day+" is a rest day — just log how you slept and how stressed you feel."),
-    h(WellbeingFields,{sleep,setSleep,stress,setStress,showMissing:tried}),
+    h(WellbeingFields,{sleep,setSleep,stress,setStress,showMissing:tried,restHr,setRestHr,hrv,setHrv}),
     tried&&!ok&&h("div",{style:{fontSize:12,color:"var(--danger-text)",textAlign:"right",marginBottom:6}},"Please choose both sleep and stress."),
     h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:8}},
       h("button",{className:"btn",onClick:onCancel},"Cancel"),
-      h("button",{className:"btnp",onClick:()=>{ if(!ok){setTried(true);return;} onSave({...(existingReport||{}),sleep,stress}); }},"Save")
+      h("button",{className:"btnp",onClick:()=>{ if(!ok){setTried(true);return;} onSave({...(existingReport||{}),sleep,stress,restHr,hrv}); }},"Save")
     )
   );
 };
@@ -1693,6 +1713,8 @@ const ReportForm = ({day,daySessions,existingReport,onSave,onCancel}) => {
   }));
   const [sleep,setSleep]=useState(existingReport?.sleep||"");
   const [stress,setStress]=useState(existingReport?.stress||"");
+  const [restHr,setRestHr]=useState(existingReport?.restHr||"");
+  const [hrv,setHrv]=useState(existingReport?.hrv||"");
   const [tried,setTried]=useState(false);
   const upd=(i,v)=>setReps(r=>{const n=[...r];n[i]=v;return n;});
 
@@ -1712,7 +1734,7 @@ const ReportForm = ({day,daySessions,existingReport,onSave,onCancel}) => {
 
   return h("div",null,
     h("div",{style:{marginBottom:14,fontSize:13,color:"var(--text-muted)"}},daySessions.length+" session"+(daySessions.length>1?"s":"")+" planned for "+day),
-    h(WellbeingFields,{sleep,setSleep,stress,setStress,showMissing:tried}),
+    h(WellbeingFields,{sleep,setSleep,stress,setStress,showMissing:tried,restHr,setRestHr,hrv,setHrv}),
     // Sessions — each with its own warm up (top) & cool down (bottom)
     daySessions.map((sess,i)=>h(SessRepForm,{key:i,session:sess,existing:reps[i],onChange:v=>upd(i,v),showMissing:tried})),
     // Total KMs summary
@@ -1731,17 +1753,17 @@ const ReportForm = ({day,daySessions,existingReport,onSave,onCancel}) => {
       h("button",{className:"btn",onClick:onCancel},"Cancel"),
       h("button",{className:"btnp",onClick:()=>{
         if(missing.length){setTried(true);return;}
-        onSave({...(extrasOf(existingReport).length?{extra:extrasOf(existingReport)}:{}),sessions:reps,sleep,stress,totalKm:totalKm.toFixed(1)});
+        onSave({...(extrasOf(existingReport).length?{extra:extrasOf(existingReport)}:{}),sessions:reps,sleep,stress,restHr,hrv,totalKm:totalKm.toFixed(1)});
       }},"Submit report")
     )
   );
 };
 
-// Weekly check-in — medical issues / niggles + resting HR, reported once per week
+// Weekly check-in — medical issues / niggles, reported once per week. Resting HR used to be asked here;
+// it's now a daily reading (restHr on each day's report), but old weekly values still show to the coach.
 const WeekCheckin = ({data,isCoach,onSave}) => {
   const [medical,setMedical]=useState(data?.medical||"");
-  const [restingHr,setRestingHr]=useState(data?.restingHr||"");
-  useEffect(()=>{setMedical(data?.medical||"");setRestingHr(data?.restingHr||"");},[data]);
+  useEffect(()=>{setMedical(data?.medical||"");},[data]);
 
   if(isCoach){
     if(!data?.medical&&!data?.restingHr) return null;
@@ -1754,16 +1776,12 @@ const WeekCheckin = ({data,isCoach,onSave}) => {
 
   return h("div",{style:{marginTop:14,background:"var(--surface-alt)",border:"0.5px solid var(--border)",borderRadius:10,padding:"14px 16px"}},
     h("div",{className:"stit"},"Weekly check-in"),
-    h("div",{style:{marginBottom:10,maxWidth:180}},
-      h("label",{className:"lbl"},"Resting HR (bpm)"),
-      h("input",{type:"number",value:restingHr,onChange:e=>setRestingHr(e.target.value),placeholder:"e.g. 48 — optional",className:"vague"})
-    ),
     h("div",{style:{marginBottom:10}},
       h("label",{className:"lbl"},"Any medical issues or niggles this week?"),
       h("textarea",{value:medical,onChange:e=>setMedical(e.target.value),rows:2,placeholder:"e.g. tight calf since Wednesday — optional"})
     ),
     h("div",{style:{display:"flex",justifyContent:"flex-end"}},
-      h("button",{className:"btnp btns",onClick:()=>onSave({medical,restingHr})},"Save check-in")
+      h("button",{className:"btnp btns",onClick:()=>onSave({...(data||{}),medical})},"Save check-in")
     )
   );
 };
@@ -2234,7 +2252,8 @@ const PlanView = ({plan,reports,weekOff,today,isCoach,onReport,onEditPlan,onSave
           isRest
             ? h("div",{style:{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}},
                 h("span",{style:{fontSize:13,color:"var(--border-strong)",fontWeight:500}},"Rest / Off"),
-                (r?.sleep||r?.stress)&&h("span",{style:{fontSize:12,color:"var(--text-muted2)"}},"😴 "+(r.sleep||"–")+"/5 · "+(r.stress?stressEmoji(r.stress):"🧠")+" "+(r.stress||"–")+"/5")
+                (r?.sleep||r?.stress)&&h("span",{style:{fontSize:12,color:"var(--text-muted2)"}},"😴 "+(r.sleep||"–")+"/5 · "+(r.stress?stressEmoji(r.stress):"🧠")+" "+(r.stress||"–")+"/5"),
+                hrvText(r)&&h("span",{className:"mono",style:{fontSize:12,color:"var(--text-muted2)"}},hrvText(r))
               )
             : h("div",null,
                 sessions.length>1&&h("div",{style:{fontSize:12,fontWeight:700,color:"var(--text)",marginBottom:10,padding:"6px 10px",background:"var(--surface-alt)",borderRadius:6,borderLeft:"3px solid var(--accent)"}},
@@ -2458,10 +2477,12 @@ const buildWeeklySummaryHtml = (athlete, plan, reports, weekOff, forDrive=false,
   const stressVals = DAYS.map(d=>parseFloat(reports[d]?.stress)||0).filter(Boolean);
   const avgSleep = sleepVals.length ? (sleepVals.reduce((a,b)=>a+b,0)/sleepVals.length).toFixed(1) : "–";
   const avgStress = stressVals.length ? (stressVals.reduce((a,b)=>a+b,0)/stressVals.length).toFixed(1) : "–";
+  const avgRestHr = weekAvgOf(reports,"restHr"), avgHrv = weekAvgOf(reports,"hrv");
+  const hrvCell = r => hrvText(r) ? `<br><span style="font-family:monospace;font-size:12px">${hrvText(r)}</span>` : "";
 
   const dayRows = DAYS.map(day=>{
     const d=plan[day]; const r=reports[day];
-    if(dayIsRest(d)) return `<tr><td><b>${day}</b></td><td colspan="6" style="color:var(--text-muted)">Rest / Off</td><td>${r?.sleep||r?.stress?`😴${r.sleep?r.sleep+"/5":"–"} ${r.stress?stressEmoji(r.stress):"🧠"}${r.stress?r.stress+"/5":"–"}`:""}</td></tr>${extraRows(day,r)}`;
+    if(dayIsRest(d)) return `<tr><td><b>${day}</b></td><td colspan="6" style="color:var(--text-muted)">Rest / Off</td><td>${r?.sleep||r?.stress?`😴${r.sleep?r.sleep+"/5":"–"} ${r.stress?stressEmoji(r.stress):"🧠"}${r.stress?r.stress+"/5":"–"}`:""}${hrvCell(r)}</td></tr>${extraRows(day,r)}`;
     const sessions=(d?.sessions||[]);
     const plannedKm = dayTotalKm(d).toFixed(1);
     const actualKm = r?.sessions ? dayActualKm(r).toFixed(1) : "–";
@@ -2503,7 +2524,7 @@ const buildWeeklySummaryHtml = (athlete, plan, reports, weekOff, forDrive=false,
       <td>${status}</td>
       <td>${effort}</td>
       <td style="font-family:monospace">${perf}</td>
-      <td>😴${sleep} ${stressIcon}${stress}</td>
+      <td>😴${sleep} ${stressIcon}${stress}${hrvCell(r)}</td>
     </tr>${notesList.map(({i,n})=>`<tr><td></td><td colspan="7" style="color:var(--text-muted2);font-style:italic;font-size:12px">${sessions.length>1?`Session ${i+1}: `:""}"${n}"</td></tr>`).join("")}${garminList.map(({i,groups})=>`<tr><td></td><td colspan="7" style="color:var(--text-muted2);font-size:12px">${sessions.length>1?`<b>Session ${i+1} Garmin laps:</b> `:"<b>Garmin laps:</b> "}${groups.map(g=>`${g.label}: ${formatGroupStats(g)}`).join(" &nbsp;·&nbsp; ")}</td></tr>`).join("")}${commentRows(day,sessions)}${extraRows(day,r)}`;
   }).join("");
 
@@ -2514,6 +2535,8 @@ const buildWeeklySummaryHtml = (athlete, plan, reports, weekOff, forDrive=false,
     ["Avg effort", avgEffort+"/10"],
     ["Avg sleep", avgSleep+"/5"],
     ["Avg stress", avgStress+"/5"],
+    ...(avgRestHr!=null ? [["Avg resting HR", Math.round(avgRestHr)+" bpm"]] : []),
+    ...(avgHrv!=null ? [["Avg HRV", Math.round(avgHrv)+" ms"]] : []),
   ];
   const boxesHtml = forDrive
     ? `<table style="margin-bottom:24px"><tr>${boxes.map(([l])=>`<th>${l}</th>`).join("")}</tr><tr>${boxes.map(([,v])=>`<td style="font-size:18px;font-weight:700;font-family:monospace">${v}</td>`).join("")}</tr></table>`
@@ -2533,8 +2556,8 @@ const buildWeeklySummaryHtml = (athlete, plan, reports, weekOff, forDrive=false,
     body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 800px; margin: 40px auto; color: var(--text); font-size: 14px; background: var(--bg); }
     h1 { font-size: 22px; margin-bottom: 4px; }
     .subtitle { color: var(--text-muted); font-size: 13px; margin-bottom: 24px; }
-    .summary-boxes { display: flex; gap: 16px; margin-bottom: 24px; }
-    .box { background: var(--surface-alt); border-radius: 8px; padding: 12px 16px; flex: 1; }
+    .summary-boxes { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+    .box { background: var(--surface-alt); border-radius: 8px; padding: 12px 16px; flex: 1; min-width: 110px; }
     .box-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
     .box-value { font-size: 20px; font-weight: 700; font-family: monospace; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -2761,8 +2784,9 @@ const athleteAttention = (weeks, comments={}, niggleSeen="") => {
   if (ck && niggleSeen!==niggleKey(ck.wk,ck.m))
     flags.push({level:"high", niggleKey:niggleKey(ck.wk,ck.m), text:`Niggle${ck.last?" (last week)":""}: "${ck.m.length>50?ck.m.slice(0,50)+"…":ck.m}"`});
 
-  // Resting HR: latest reading vs the average of up to 4 earlier weeks
-  const rhr = weeks.map(w=>parseFloat(w.reports.weekCheckin?.restingHr)).map(v=>v>0?v:null);
+  // Resting HR: latest week's average of the daily readings vs the average of up to 4 earlier weeks
+  // (weeks from before the daily boxes fall back to the old once-a-week check-in value)
+  const rhr = weeks.map(w=>weekAvgOf(w.reports,"restHr") ?? parseFloat(w.reports.weekCheckin?.restingHr)).map(v=>v>0?Math.round(v):null);
   const li = rhr.length-1 - [...rhr].reverse().findIndex(v=>v!=null);
   if (li>=weeks.length-2 && li<rhr.length) {
     const base = rhr.slice(Math.max(0,li-4),li).filter(v=>v!=null);
@@ -3409,6 +3433,8 @@ const AthleteDetail = ({athlete,athletes=[],groups,onBack,onUpdate,coachId}) => 
                 rep.effort&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"EFFORT"),h("strong",null,rep.effort+"/10")),
                 si===0&&r.sleep&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"😴 SLEEP"),h("strong",null,r.sleep+"/5")),
                 si===0&&r.stress&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},stressEmoji(r.stress)+" STRESS"),h("strong",null,r.stress+"/5")),
+                si===0&&r.restHr&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"❤️ RESTING HR"),h("strong",{className:"mono"},r.restHr+" bpm")),
+                si===0&&r.hrv&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"📈 HRV"),h("strong",{className:"mono"},r.hrv+" ms")),
                 lrChart,
               rs?.some(l=>l.detail||l.pace)&&h("details",{key:"detail",open:!hasGroups,style:{gridColumn:"1/-1"}},
                   h("summary",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600,cursor:"pointer"}},"SESSION DETAIL"),
@@ -3603,6 +3629,8 @@ const AthleteHome = ({user,onSignOut}) => {
               rep.effort&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"EFFORT"),h("strong",null,rep.effort+"/10")),
               si===0&&r.sleep&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"😴 SLEEP"),h("strong",null,r.sleep+"/5")),
               si===0&&r.stress&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},stressEmoji(r.stress)+" STRESS"),h("strong",null,r.stress+"/5")),
+                si===0&&r.restHr&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"❤️ RESTING HR"),h("strong",{className:"mono"},r.restHr+" bpm")),
+                si===0&&r.hrv&&h("div",null,h("div",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600}},"📈 HRV"),h("strong",{className:"mono"},r.hrv+" ms")),
               lrChart,
               rs?.some(l=>l.detail||l.pace)&&h("details",{key:"detail",open:!hasGroups,style:{gridColumn:"1/-1"}},
                 h("summary",{style:{color:"var(--text-muted)",fontSize:10,marginBottom:2,fontWeight:600,cursor:"pointer"}},"SESSION DETAIL"),
