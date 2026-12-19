@@ -11,7 +11,7 @@
  *   "תרגולים"        – אותו מבנה, לתרגולים בלבד (הקישור עם ?mode=practice). לא נכנסים לסיכום.
  */
 
-const PASS_MARK = 80;
+const PASS_MARK = 75;
 const TIME_LIMIT_MIN = 20;      // חייב להתאים ל-TIME_LIMIT_MIN שב-Index.html
 const LATE_GRACE_SEC = 60;      // מרווח לעיכובי רשת לפני שהגשה נחשבת באיחור
 const LOG_SHEET = 'כל הניסיונות';
